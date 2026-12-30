@@ -8,6 +8,6 @@ if not exist "%CSC%" (
   exit /b 1
 )
 if not exist dist mkdir dist
-"%CSC%" /nologo /codepage:65001 /target:winexe /optimize+ /win32manifest:src\app.manifest /out:dist\RagnarokEnglishPatcher.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll src\RagnarokEnglishPatcher.cs
+"%CSC%" /nologo /codepage:65001 /target:winexe /optimize+ /win32manifest:src\app.manifest /out:dist\RagnarokEnglishPatcher.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /resource:data\english.tsv,english.tsv src\RagnarokEnglishPatcher.cs src\GameText.cs
 if errorlevel 1 exit /b 1
 echo Built dist\RagnarokEnglishPatcher.exe

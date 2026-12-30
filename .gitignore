@@ -6,3 +6,4 @@ dist/
 *.bak
 *.old
 recat_Data/
+*.bin

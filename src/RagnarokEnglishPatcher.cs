@@ -13,8 +13,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Ragnarok M: Eternal Love 2 English Patcher")]
 [assembly: AssemblyProduct("Ragnarok M: Eternal Love 2 English Patcher")]
 [assembly: AssemblyCompany("kezuflow")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 // The language list the game reads at startup, and where it sits inside resources.assets.
 class LanguageConfig
@@ -86,7 +86,7 @@ class LanguageConfig
 
 static class Patcher
 {
-    const string BackupSuffix = ".romel2-english.bak";
+    public const string BackupSuffix = ".romel2-english.bak";
     static readonly Regex SavedLanguage = new Regex(@"\{[^{}]*""key""\s*:\s*""CurrentLang""[^{}]*""s""\s*:\s*""(?<value>[A-Za-z]*)""[^{}]*\}", RegexOptions.CultureInvariant);
 
     public static string FindGame()
@@ -116,23 +116,35 @@ static class Patcher
         return new LanguageConfig(File.ReadAllBytes(Resolve(path)));
     }
 
+    public static GameText Text(string path) { return new GameText(Resolve(path)); }
+
     public static string SetEnglish(string path, bool on)
     {
         string asset = Resolve(path);
         byte[] current = File.ReadAllBytes(asset);
         var config = new LanguageConfig(current);
-        if (on ? config.EnglishDefault : !config.EnglishOn) return "Already " + (on ? "on" : "off") + ". No files changed.";
+        var text = new GameText(asset);
+        if (on ? config.EnglishDefault && (text.Applied || !text.Exists) : !config.EnglishOn && !text.HasChanges)
+            return "Already " + (on ? "on" : "off") + ". No files changed.";
         if (Process.GetProcessesByName("recat").Length != 0) throw new IOException("Close the game first, then try again.");
 
         if (on)
         {
-            byte[] patched = config.With(true);
-            if (!config.EnglishOn) SaveBackup(asset, current);
-            Replace(asset, current, patched);
-            return SaveEnglishChoice(asset)
-                ? "English is on and is now the default. Start the game."
+            if (text.Exists) text.Apply();
+            if (!config.EnglishDefault)
+            {
+                byte[] patched = config.With(true);
+                if (!config.EnglishOn) SaveBackup(asset, current);
+                Replace(asset, current, patched);
+            }
+            bool saved = SaveEnglishChoice(asset);
+            if (!text.Exists) return "English is on, but the game has not downloaded its text yet. Start the game once, close it, then add the full translation here.";
+            return saved
+                ? "English is on, with the full translation. Start the game."
                 : "English is on. If the game still opens in Chinese, open Settings (设置) > 功能 > 语言 and choose English.";
         }
+        text.Undo();
+        if (!config.EnglishOn) return "The game's original text was restored.";
         byte[] original = FindOriginal(asset, config);
         Replace(asset, current, original ?? config.With(false));
         return original != null
@@ -192,7 +204,7 @@ static class Patcher
         return null;
     }
 
-    static void Replace(string asset, byte[] expected, byte[] data)
+    public static void Replace(string asset, byte[] expected, byte[] data)
     {
         string temp = asset + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -244,12 +256,14 @@ class MainForm : Form
         try
         {
             LanguageConfig config = Patcher.Read(pathBox.Text);
-            state.Text = config.EnglishDefault ? "English is ON" :
+            GameText text = Patcher.Text(pathBox.Text);
+            bool full = text.Applied;
+            state.Text = config.EnglishDefault ? (full ? "English is ON" : "English is ON, without the full translation") :
                 config.EnglishOn ? "English is ON, but Chinese is the default" : "English is OFF (Chinese only)";
             state.ForeColor = config.EnglishOn ? Color.DarkGreen : Color.Firebrick;
-            turnOn.Text = config.EnglishOn && !config.EnglishDefault ? "Make English the default" : "Turn English on";
-            turnOn.Enabled = !config.EnglishDefault;
-            turnOff.Enabled = config.EnglishOn;
+            turnOn.Text = !config.EnglishOn ? "Turn English on" : !config.EnglishDefault ? "Make English the default" : "Add the full translation";
+            turnOn.Enabled = !config.EnglishDefault || (!full && text.Exists);
+            turnOff.Enabled = config.EnglishOn || text.HasChanges;
             message.Text = "Close the game before changing this.";
         }
         catch (Exception e)
@@ -263,9 +277,11 @@ class MainForm : Form
     void Change(bool on)
     {
         string result;
+        Cursor = Cursors.WaitCursor;
         try { result = Patcher.SetEnglish(pathBox.Text, on); }
         catch (Exception e) { result = e.Message; }
         ShowState();
+        Cursor = Cursors.Default;
         message.Text = result;
     }
 }
@@ -281,9 +297,9 @@ static class Program
         return 0;
     }
 
-    static string StatusText(LanguageConfig config)
+    static string StatusText(LanguageConfig config, GameText text)
     {
-        return config.EnglishDefault ? "on" : config.EnglishOn ? "on, Chinese is the default" : "off";
+        return config.EnglishDefault ? (text.Applied ? "on" : "on, without the full translation") : config.EnglishOn ? "on, Chinese is the default" : "off";
     }
 
     // Optional: RagnarokEnglishPatcher.exe status|on|off [game folder]
@@ -292,7 +308,7 @@ static class Program
         try
         {
             string path = args.Length > 1 ? args[1] : Patcher.FindGame();
-            if (args[0] == "status") Console.WriteLine(StatusText(Patcher.Read(path)));
+            if (args[0] == "status") Console.WriteLine(StatusText(Patcher.Read(path), Patcher.Text(path)));
             else if (args[0] == "on" || args[0] == "off") Console.WriteLine(Patcher.SetEnglish(path, args[0] == "on"));
             else throw new ArgumentException("Use: status, on or off, then the game folder.");
             return 0;

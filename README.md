@@ -2,7 +2,7 @@
 
 A small Windows app that turns English on or off in the TapTap PC version of Ragnarok M: Eternal Love 2 (the China release).
 
-The game already contains English text, but its language menu lists only Chinese. This app adds English to that menu and makes it the default, or removes it again.
+The game already contains English text, but its language menu lists only Chinese, and about a third of the text was never translated. This app adds English to that menu, makes it the default, and translates the rest: quests, dialogue, items, skills, monsters and menus. It can also undo all of it.
 
 ## Download
 
@@ -17,19 +17,22 @@ The app is not code-signed, so Windows may show a SmartScreen warning. You can r
 3. Click **Turn English on**.
 4. Start the game. It should open in English. If it does not, open 设置 (Settings) > 功能 (Function) > 语言 (Language) and choose **English**.
 
-If you used version 1.0.0, open the new version and click **Make English the default**.
+If you used an older version, open the new one and click **Add the full translation** (or **Make English the default**).
 
 ## Go back to Chinese
 
 To change only the language, choose 简体中文 in the same menu in the game.
 
-To undo the change to the game file, close the game and click **Turn English off (Chinese only)**.
+To undo the changes to the game files, close the game and click **Turn English off (Chinese only)**.
 
 ## Good to know
 
-- Some text stays in Chinese, because the game's own English translation is incomplete.
-- A game update may remove English. Run the app again to turn it back on.
-- The app changes only the language settings in `resources.assets`, after saving a backup beside that file. If the game has Chinese saved as your language in `Persistent\Prefs\global.json`, the app changes that to English too.
+- Item, monster, skill and place names use the usual Ragnarok names. The new lines were checked by script, not all read one by one, so some may read oddly. Please open an issue if you find one.
+- Text inside images stays in Chinese, and so does anything sent by the server. New text from a game update stays in Chinese until this app is updated.
+- Market search still uses the game's Chinese shortcut words.
+- A game update may remove English or the translation. Close the game and run the app again to put it back.
+- On a new install, start the game once so it can download its text, close it, then run the app.
+- The app changes the language settings in `resources.assets` and the English text in `0_english.bin` and `lang_english.bin`, after saving backups in `recat_Data`. If the game has Chinese saved as your language in `Persistent\Prefs\global.json`, the app changes that to English too.
 - If "access denied" appears, run the app as administrator.
 - **Use it at your own risk.** Changing game files may break the game's terms of service or trigger its integrity checks.
 
@@ -42,6 +45,8 @@ The app also works from a command line:
 ```
 RagnarokEnglishPatcher.exe status|on|off "C:\TapTap\PC Games\737471"
 ```
+
+`data/english.tsv` holds the translation. Each line is a short fingerprint of the original line, a tab, and the English text (`⏎` marks a line break).
 
 ## Disclaimer
 
