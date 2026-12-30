@@ -1,0 +1,8 @@
+# Build output: the .exe is published under Releases
+dist/
+
+# Never commit game files or backups of them
+*.assets
+*.bak
+*.old
+recat_Data/
