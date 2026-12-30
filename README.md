@@ -2,7 +2,7 @@
 
 A small Windows app that turns English on or off in the TapTap PC version of Ragnarok M: Eternal Love 2 (the China release).
 
-The game already contains English text, but its language menu lists only Chinese. This app adds English to that menu, or removes it again.
+The game already contains English text, but its language menu lists only Chinese. This app adds English to that menu and makes it the default, or removes it again.
 
 ## Download
 
@@ -15,7 +15,9 @@ The app is not code-signed, so Windows may show a SmartScreen warning. You can r
 1. Close the game.
 2. Open `RagnarokEnglishPatcher.exe`. It looks for the game in the usual TapTap folder on each drive. If it is not found, click **Browse...** and select `recat_Data\resources.assets` in the game folder.
 3. Click **Turn English on**.
-4. Start the game, open 设置 (Settings) > 功能 (Function) > 语言 (Language), and choose **English**.
+4. Start the game. It should open in English. If it does not, open 设置 (Settings) > 功能 (Function) > 语言 (Language) and choose **English**.
+
+If you used version 1.0.0, open the new version and click **Make English the default**.
 
 ## Go back to Chinese
 
@@ -27,7 +29,7 @@ To undo the change to the game file, close the game and click **Turn English off
 
 - Some text stays in Chinese, because the game's own English translation is incomplete.
 - A game update may remove English. Run the app again to turn it back on.
-- The app changes only the language list in `resources.assets`. Before turning English on, it saves a backup beside that file.
+- The app changes only the language settings in `resources.assets`, after saving a backup beside that file. If the game has Chinese saved as your language in `Persistent\Prefs\global.json`, the app changes that to English too.
 - If "access denied" appears, run the app as administrator.
 - **Use it at your own risk.** Changing game files may break the game's terms of service or trigger its integrity checks.
 

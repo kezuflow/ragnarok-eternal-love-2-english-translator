@@ -13,8 +13,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Ragnarok M: Eternal Love 2 English Patcher")]
 [assembly: AssemblyProduct("Ragnarok M: Eternal Love 2 English Patcher")]
 [assembly: AssemblyCompany("kezuflow")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 // The language list the game reads at startup, and where it sits inside resources.assets.
 class LanguageConfig
@@ -30,6 +30,7 @@ class LanguageConfig
     public readonly int Index;
     public readonly int Length;
     public bool EnglishOn { get { return keys.Contains("English"); } }
+    public bool EnglishDefault { get { return EnglishOn && (values["defaultLanguage"] as string) == "English"; } }
 
     public LanguageConfig(byte[] asset)
     {
@@ -54,13 +55,15 @@ class LanguageConfig
         if (!chineseOnly && !withEnglish) throw new InvalidDataException("Unexpected language list. No files changed.");
     }
 
-    // Returns a copy of the asset, the same size, with English added to or removed from the list.
+    // Returns a copy of the asset, the same size, with English listed and set as the default, or removed.
+    // fallbackLanguage stays Chinese, so text without an English version still shows.
     public byte[] With(bool english)
     {
         var languages = ((object[])values["languages"]).Take(1).ToList();
         if (english) languages.Add(new Dictionary<string, object> { { "key", "English" }, { "label", "English" } });
         var updated = new Dictionary<string, object>(values);
         updated["languages"] = languages;
+        updated["defaultLanguage"] = english ? "English" : "ChineseSimplified";
         updated["_comment"] = "cn"; // The long build note is shortened to make room.
         byte[] text = Utf8.GetBytes(Json.Serialize(updated));
         if (text.Length > Length) throw new InvalidDataException("Configuration is too large. No files changed.");
@@ -84,6 +87,7 @@ class LanguageConfig
 static class Patcher
 {
     const string BackupSuffix = ".romel2-english.bak";
+    static readonly Regex SavedLanguage = new Regex(@"\{[^{}]*""key""\s*:\s*""CurrentLang""[^{}]*""s""\s*:\s*""(?<value>[A-Za-z]*)""[^{}]*\}", RegexOptions.CultureInvariant);
 
     public static string FindGame()
     {
@@ -107,9 +111,9 @@ static class Patcher
         throw new IOException("Game not found there. Select the folder containing recat_Data, or its resources.assets file.");
     }
 
-    public static bool IsEnglishOn(string path)
+    public static LanguageConfig Read(string path)
     {
-        return new LanguageConfig(File.ReadAllBytes(Resolve(path))).EnglishOn;
+        return new LanguageConfig(File.ReadAllBytes(Resolve(path)));
     }
 
     public static string SetEnglish(string path, bool on)
@@ -117,21 +121,47 @@ static class Patcher
         string asset = Resolve(path);
         byte[] current = File.ReadAllBytes(asset);
         var config = new LanguageConfig(current);
-        if (config.EnglishOn == on) return "Already " + (on ? "on" : "off") + ". No files changed.";
+        if (on ? config.EnglishDefault : !config.EnglishOn) return "Already " + (on ? "on" : "off") + ". No files changed.";
         if (Process.GetProcessesByName("recat").Length != 0) throw new IOException("Close the game first, then try again.");
 
         if (on)
         {
             byte[] patched = config.With(true);
-            SaveBackup(asset, current);
+            if (!config.EnglishOn) SaveBackup(asset, current);
             Replace(asset, current, patched);
-            return "English is on. In the game, open Settings (设置) > 功能 > 语言 and choose English.";
+            return SaveEnglishChoice(asset)
+                ? "English is on and is now the default. Start the game."
+                : "English is on. If the game still opens in Chinese, open Settings (设置) > 功能 > 语言 and choose English.";
         }
         byte[] original = FindOriginal(asset, config);
         Replace(asset, current, original ?? config.With(false));
         return original != null
             ? "English is off. The original game file was restored."
             : "English is off. No matching backup was found, so English was removed from the language list instead.";
+    }
+
+    // The game remembers the player's language, and that wins over the default. A saved Chinese choice is
+    // switched to English, as the in-game menu does. Returns false if the saved choice could not be updated.
+    static bool SaveEnglishChoice(string asset)
+    {
+        string prefs = Path.Combine(Path.GetDirectoryName(asset), "Persistent", "Prefs", "global.json");
+        try
+        {
+            if (!File.Exists(prefs)) return true; // Nothing saved yet, so the default applies.
+            var utf8 = new UTF8Encoding(false, true);
+            byte[] current = File.ReadAllBytes(prefs);
+            string text = utf8.GetString(current);
+            if (!text.Contains("\"CurrentLang\"")) return true;
+            MatchCollection saved = SavedLanguage.Matches(text);
+            if (saved.Count != 1) return false;
+            Group value = saved[0].Groups["value"];
+            if (value.Value == "English") return true;
+            Replace(prefs, current, utf8.GetBytes(text.Remove(value.Index, value.Length).Insert(value.Index, "English")));
+            return true;
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+        catch (ArgumentException) { return false; }
     }
 
     static void SaveBackup(string asset, byte[] current)
@@ -213,11 +243,13 @@ class MainForm : Form
         turnOn.Enabled = turnOff.Enabled = false;
         try
         {
-            bool on = Patcher.IsEnglishOn(pathBox.Text);
-            state.Text = on ? "English is ON" : "English is OFF (Chinese only)";
-            state.ForeColor = on ? Color.DarkGreen : Color.Firebrick;
-            turnOn.Enabled = !on;
-            turnOff.Enabled = on;
+            LanguageConfig config = Patcher.Read(pathBox.Text);
+            state.Text = config.EnglishDefault ? "English is ON" :
+                config.EnglishOn ? "English is ON, but Chinese is the default" : "English is OFF (Chinese only)";
+            state.ForeColor = config.EnglishOn ? Color.DarkGreen : Color.Firebrick;
+            turnOn.Text = config.EnglishOn && !config.EnglishDefault ? "Make English the default" : "Turn English on";
+            turnOn.Enabled = !config.EnglishDefault;
+            turnOff.Enabled = config.EnglishOn;
             message.Text = "Close the game before changing this.";
         }
         catch (Exception e)
@@ -249,13 +281,18 @@ static class Program
         return 0;
     }
 
+    static string StatusText(LanguageConfig config)
+    {
+        return config.EnglishDefault ? "on" : config.EnglishOn ? "on, Chinese is the default" : "off";
+    }
+
     // Optional: RagnarokEnglishPatcher.exe status|on|off [game folder]
     static int RunCommand(string[] args)
     {
         try
         {
             string path = args.Length > 1 ? args[1] : Patcher.FindGame();
-            if (args[0] == "status") Console.WriteLine(Patcher.IsEnglishOn(path) ? "on" : "off");
+            if (args[0] == "status") Console.WriteLine(StatusText(Patcher.Read(path)));
             else if (args[0] == "on" || args[0] == "off") Console.WriteLine(Patcher.SetEnglish(path, args[0] == "on"));
             else throw new ArgumentException("Use: status, on or off, then the game folder.");
             return 0;
